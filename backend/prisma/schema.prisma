@@ -1,0 +1,68 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  RIDER
+}
+
+enum OrderStatus {
+  placed
+  accepted
+  rider_assigned
+  picked_up
+  delivered
+  cancelled
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role
+  rider     Rider?
+  createdAt DateTime @default(now())
+}
+
+model Store {
+  id        String   @id @default(uuid())
+  name      String
+  address   String
+  lat       Float
+  lng       Float
+  orders    Order[]
+  createdAt DateTime @default(now())
+}
+
+model Rider {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lat       Float
+  lng       Float
+  orders    Order[]
+  updatedAt DateTime @updatedAt
+}
+
+model Order {
+  id          String      @id @default(uuid())
+  storeId     String
+  store       Store       @relation(fields: [storeId], references: [id])
+  riderId     String?
+  rider       Rider?      @relation(fields: [riderId], references: [id])
+  customerLat Float
+  customerLng Float
+  amount      Float
+  status      OrderStatus @default(placed)
+  createdAt   DateTime    @default(now())
+  acceptedAt  DateTime?
+  deliveredAt DateTime?
+  updatedAt   DateTime    @updatedAt
+}
