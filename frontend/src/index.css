@@ -1,8 +1,26 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+@theme {
+  --color-beram-blue: #0d6efd;
+  --color-beram-dark: #0a58ca;
+  --color-beram-navy: #082f6b;
+  --color-beram-slate: #495057;
+  --font-heading: "Poppins", sans-serif;
+  --font-body: "Lato", sans-serif;
+}
+
 html, body, #root {
   height: 100%;
   margin: 0;
   padding: 0;
+  font-family: "Lato", sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: "Poppins", sans-serif;
+}
+
+.bg-beram-gradient {
+  background: linear-gradient(135deg, #082f6b 0%, #0a58ca 55%, #0d6efd 100%);
 }
