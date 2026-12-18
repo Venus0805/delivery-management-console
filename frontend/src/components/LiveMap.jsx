@@ -9,6 +9,11 @@ import {
 } from 'react-leaflet';
 import L from 'leaflet';
 
+function formatOrderId(id) {
+  if (!id) return '';
+  return `ORD-${id.slice(0, 4).toUpperCase()}`;
+}
+
 // Custom lightweight HTML icon for Stores
 const storeIcon = L.divIcon({
   className: 'custom-store-icon',
@@ -98,8 +103,8 @@ export default function LiveMap({
   selectedRider,
   onSelectRider,
 }) {
-  // Default center: Bangalore city center (matching our seeded stores)
-  const defaultCenter = [12.9616, 77.6246];
+  // Default center: Nagpur city center (matching our seeded stores)
+  const defaultCenter = [21.1458, 79.0882];
   const focusCenter = selectedRider
     ? [selectedRider.lat, selectedRider.lng]
     : null;
@@ -162,7 +167,7 @@ export default function LiveMap({
                         {activeOrders.map((o) => (
                           <li key={o.id} className="text-slate-700">
                             <span className="font-semibold">
-                              #{o.id.slice(0, 6)}
+                              {formatOrderId(o.id)}
                             </span>{' '}
                             — {o.status.replace('_', ' ')}
                           </li>
@@ -200,7 +205,7 @@ export default function LiveMap({
                             <p className="font-bold text-red-600">
                               Customer Drop-off
                             </p>
-                            <p>Order #{order.id.slice(0, 6)}</p>
+                            <p>{formatOrderId(order.id)}</p>
                             <p>Amount: ₹{order.amount}</p>
                           </div>
                         </Popup>

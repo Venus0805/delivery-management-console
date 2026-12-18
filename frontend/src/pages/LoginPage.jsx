@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAuth } from '../context/authContext';
+import { useAuth } from '../context/useAuth';
 import { Navigation, ShieldCheck, Bike } from 'lucide-react';
 
 export default function LoginPage() {

@@ -3,125 +3,177 @@ const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
 
-// 5 Stores around Bangalore city center (12.9716, 77.5946)
-const STORES_DATA = [
-  { name: 'FreshMart Indiranagar', address: '100 Feet Rd, Indiranagar', lat: 12.9784, lng: 77.6408 },
-  { name: 'SpiceKitchen Koramangala', address: '4th Block, Koramangala', lat: 12.9352, lng: 77.6245 },
-  { name: 'DailyNeeds MG Road', address: 'Church Street, MG Road', lat: 12.9756, lng: 77.6060 },
-  { name: 'BiryaniHouse Jayanagar', address: '3rd Block, Jayanagar', lat: 12.9299, lng: 77.5824 },
-  { name: 'QuickGrocer Whitefield', address: 'ITPL Main Rd, Whitefield', lat: 12.9698, lng: 77.7499 },
-];
+// Center: Nagpur, Maharashtra
+const NAGPUR_CENTER = { lat: 21.1458, lng: 79.0882 };
 
-// ~2km coordinate spread around a store
-const randomOffset = () => (Math.random() - 0.5) * 0.04;
+function randomOffset(range = 0.04) {
+  return (Math.random() - 0.5) * range;
+}
+
+function randomInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
 
 async function main() {
-  console.log('Clearing existing database records...');
-  await prisma.order.deleteMany();
-  await prisma.rider.deleteMany();
-  await prisma.store.deleteMany();
-  await prisma.user.deleteMany();
+  console.log('Seeding BeRAM Delivery Console (Nagpur)...');
 
-  const hashedPassword = await bcrypt.hash('password123', 10);
+  const passwordHash = await bcrypt.hash('password123', 10);
 
-  // 1. Create Demo Admin
-  const admin = await prisma.user.create({
-    data: {
+  // 1. Admin User
+  await prisma.user.upsert({
+    where: { email: 'admin@beram.com' },
+    update: {},
+    create: {
       name: 'Operations Admin',
       email: 'admin@beram.com',
-      password: hashedPassword,
+      password: passwordHash,
       role: 'ADMIN',
     },
   });
-  console.log(`Created Admin: ${admin.email} / password123`);
 
-  // 2. Create 5 Stores
-  const stores = [];
-  for (const s of STORES_DATA) {
-    const store = await prisma.store.create({ data: s });
-    stores.push(store);
+  // 2. 5 Stores in Nagpur
+  const storesData = [
+    {
+      name: 'FreshMart Sitabuldi',
+      address: 'Sitabuldi, Nagpur',
+      lat: 21.1433,
+      lng: 79.0806,
+    },
+    {
+      name: 'FreshMart Dharampeth',
+      address: 'Dharampeth, Nagpur',
+      lat: 21.1415,
+      lng: 79.0598,
+    },
+    {
+      name: 'FreshMart Sadar',
+      address: 'Sadar, Nagpur',
+      lat: 21.1618,
+      lng: 79.0819,
+    },
+    {
+      name: 'FreshMart Wardhaman Nagar',
+      address: 'Wardhaman Nagar, Nagpur',
+      lat: 21.1502,
+      lng: 79.1337,
+    },
+    {
+      name: 'FreshMart Manish Nagar',
+      address: 'Manish Nagar, Nagpur',
+      lat: 21.0935,
+      lng: 79.0664,
+    },
+  ];
+
+  const existingStores = await prisma.store.findMany();
+  let stores = existingStores;
+
+  if (existingStores.length === 0) {
+    stores = await Promise.all(
+      storesData.map((s) => prisma.store.create({ data: s }))
+    );
   }
-  console.log(`Created ${stores.length} stores.`);
 
-  // 3. Create 10 Riders (rider1@beram.com is the primary demo rider)
+  // 3. 10 Riders around Nagpur
   const riders = [];
   for (let i = 1; i <= 10; i++) {
-    const baseStore = stores[i % stores.length];
-    const user = await prisma.user.create({
-      data: {
+    const email = `rider${i}@beram.com`;
+    const user = await prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: {
         name: `Rider ${i}`,
-        email: `rider${i}@beram.com`,
-        password: hashedPassword,
+        email,
+        password: passwordHash,
         role: 'RIDER',
-        rider: {
-          create: {
-            lat: baseStore.lat + randomOffset(),
-            lng: baseStore.lng + randomOffset(),
-          },
-        },
       },
-      include: { rider: true },
     });
-    riders.push(user.rider);
-  }
-  console.log(`Created ${riders.length} riders (rider1@beram.com .. rider10@beram.com).`);
 
-  // 4. Create 200 Orders across valid statuses
-  // Keep active orders <= 2 per rider so we never violate the 2-order cap!
-  const activeCounts = new Map(riders.map((r) => [r.id, 0]));
+    const rider = await prisma.rider.upsert({
+      where: { userId: user.id },
+      update: {},
+      create: {
+        userId: user.id,
+        lat: NAGPUR_CENTER.lat + randomOffset(0.05),
+        lng: NAGPUR_CENTER.lng + randomOffset(0.05),
+      },
+    });
+
+    riders.push(rider);
+  }
+
+  // 4. 200 Historical & Active Orders
+  const existingOrderCount = await prisma.order.count();
+  if (existingOrderCount > 0) {
+    console.log(`Database already has ${existingOrderCount} orders. Skipping order seed.`);
+    return;
+  }
+
+  const now = Date.now();
   const ordersToCreate = [];
 
   for (let i = 0; i < 200; i++) {
     const store = stores[i % stores.length];
-    const customerLat = store.lat + randomOffset();
-    const customerLng = store.lng + randomOffset();
-    const amount = Math.floor(Math.random() * 800) + 150;
+    const customerLat = store.lat + randomOffset(0.035);
+    const customerLng = store.lng + randomOffset(0.035);
+    const amount = randomInt(180, 1450);
 
+    // Weighted statuses: mostly delivered, some cancelled, a few placed/accepted
     let status = 'delivered';
-    let riderId = riders[i % riders.length].id;
-    let acceptedAt = new Date(Date.now() - 3600 * 1000);
-    let deliveredAt = new Date(Date.now() - 1800 * 1000);
+    if (i >= 165 && i < 185) status = 'cancelled';
+    else if (i >= 185 && i < 193) status = 'placed';
+    else if (i >= 193) status = 'accepted';
 
-    if (i < 175) {
-      // Historical completed or cancelled orders
-      if (i % 7 === 0) {
-        status = 'cancelled';
-        riderId = null;
-        acceptedAt = null;
-        deliveredAt = null;
-      }
-    } else if (i < 190) {
-      // Active in-progress orders (strictly <= 2 per rider)
-      const eligibleRider = riders.find((r) => activeCounts.get(r.id) < 2);
-      if (eligibleRider) {
-        riderId = eligibleRider.id;
-        activeCounts.set(eligibleRider.id, activeCounts.get(eligibleRider.id) + 1);
-        status = i % 2 === 0 ? 'rider_assigned' : 'picked_up';
-        deliveredAt = null;
-      }
+    if (status === 'delivered') {
+      // Historical order created 2 to 72 hours ago, delivered in 18–45 minutes
+      const hoursAgo = randomInt(2, 72);
+      const deliveryMinutes = randomInt(18, 45);
+      const createdAt = new Date(now - hoursAgo * 60 * 60 * 1000);
+      const acceptedAt = new Date(createdAt.getTime() + randomInt(1, 3) * 60 * 1000);
+      const deliveredAt = new Date(createdAt.getTime() + deliveryMinutes * 60 * 1000);
+      const rider = riders[i % riders.length];
+
+      ordersToCreate.push({
+        storeId: store.id,
+        riderId: rider.id,
+        customerLat,
+        customerLng,
+        amount,
+        status,
+        createdAt,
+        acceptedAt,
+        deliveredAt,
+      });
+    } else if (status === 'cancelled') {
+      const hoursAgo = randomInt(1, 48);
+      const createdAt = new Date(now - hoursAgo * 60 * 60 * 1000);
+
+      ordersToCreate.push({
+        storeId: store.id,
+        customerLat,
+        customerLng,
+        amount,
+        status,
+        createdAt,
+      });
     } else {
-      // Fresh unaccepted orders ready for live testing
-      status = i % 2 === 0 ? 'placed' : 'accepted';
-      riderId = null;
-      acceptedAt = status === 'accepted' ? new Date() : null;
-      deliveredAt = null;
+      // Fresh 'placed' or 'accepted' orders so auto-cancel doesn't wipe them immediately on boot
+      const createdAt = new Date(now - randomInt(5, 30) * 1000);
+      ordersToCreate.push({
+        storeId: store.id,
+        customerLat,
+        customerLng,
+        amount,
+        status,
+        createdAt,
+        acceptedAt: status === 'accepted' ? new Date(now) : null,
+      });
     }
-
-    ordersToCreate.push({
-      storeId: store.id,
-      riderId,
-      customerLat,
-      customerLng,
-      amount,
-      status,
-      createdAt: status === 'placed' ? new Date() : new Date(Date.now() - 3600 * 1000),
-      acceptedAt,
-      deliveredAt,
-    });
   }
 
   await prisma.order.createMany({ data: ordersToCreate });
-  console.log(`Created ${ordersToCreate.length} orders.`);
+
+  console.log(`Seed complete: 1 admin, ${stores.length} Nagpur stores, ${riders.length} riders, ${ordersToCreate.length} orders.`);
 }
 
 main()
